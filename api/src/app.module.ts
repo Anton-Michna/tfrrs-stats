@@ -8,21 +8,23 @@ import { Athlete } from './entities/athlete.entity';
 import { Meet } from './entities/meet.entity';
 import { Result } from './entities/result.entity';
 import { DataService } from './data/data.service';
+import { dbSslOption } from './db-ssl';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        url: config.get<string>('DATABASE_URL'),
-        autoLoadEntities: true,
-        synchronize: false,
-        ssl: {
-          rejectUnauthorized: false,
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const url = config.get<string>('DATABASE_URL');
+        return {
+          type: 'postgres',
+          url,
+          autoLoadEntities: true,
+          synchronize: false,
+          ssl: dbSslOption(url),
+        };
+      },
     }),
     TypeOrmModule.forFeature([Team, Athlete, Meet, Result]),
   ],
