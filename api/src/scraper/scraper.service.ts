@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-enum-comparison */
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { makeHttpRequest } from '../http-request';
 import * as parser from 'htmlparser2';
 import { selectAll, selectOne } from 'css-select';
@@ -17,6 +17,11 @@ const TFFRS_SEARCH_RESULT_URL =
   'https://www.tfrrs.org/results_search_page.html';
 
 const RESULTS_BASE_URL = 'https://www.tfrrs.org';
+
+// Plain code-point comparison (not localeCompare) so the order matches
+// across processes regardless of locale settings.
+const compareKeys = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 export interface SearchPageScrapeResults {
   raceName: string;
@@ -291,13 +296,24 @@ export class ScraperService {
       upsertableTeams.push(...genderResults.upsertableTeams);
     }
 
-    // Teams -> athletes -> results, since each step's FKs depend on the previous step's ids
-    const teamIdMap = await this.upsertTeams(upsertableTeams);
-    const athleteIdMap = await this.upsertAthletes(
-      upsertableAthletes,
-      teamIdMap,
-    );
-    await this.upsertResults(resultsToSave, meet, teamIdMap, athleteIdMap);
+    // Teams -> athletes -> results, since each step's FKs depend on the previous
+    // step's ids. One transaction per meet so a failure part-way through
+    // leaves no half-written meet behind.
+    await this.resultRepository.manager.transaction(async (manager) => {
+      const teamIdMap = await this.upsertTeams(upsertableTeams, manager);
+      const athleteIdMap = await this.upsertAthletes(
+        upsertableAthletes,
+        teamIdMap,
+        manager,
+      );
+      await this.upsertResults(
+        resultsToSave,
+        meet,
+        teamIdMap,
+        athleteIdMap,
+        manager,
+      );
+    });
 
     console.log(`Meet ${meet.name} finished upserting.`);
   }
@@ -408,12 +424,15 @@ export class ScraperService {
         });
 
         const event = raceDistance;
-        const time = parser.DomUtils.textContent(valueRow[5]);
-        const placeText = parser.DomUtils.textContent(valueRow[0]);
-        const place =
-          placeText && typeof placeText === 'string'
-            ? parseInt(placeText, 10)
-            : 0;
+        const time = parser.DomUtils.textContent(valueRow[5]).trim();
+        // place is a NOT NULL integer column: anything non-numeric (blank,
+        // "DNF", ...) is stored as 0 rather than NaN, which would fail the
+        // whole meet's insert.
+        const parsedPlace = parseInt(
+          parser.DomUtils.textContent(valueRow[0]).trim(),
+          10,
+        );
+        const place = Number.isNaN(parsedPlace) ? 0 : parsedPlace;
 
         const result: ResultData = {
           sourceTffrsMeetId: meet.sourceTffrsMeetId.toString(),
@@ -445,15 +464,23 @@ export class ScraperService {
   // in its ON CONFLICT DO UPDATE SET clause, which reassigns a *new* id to
   // an already-existing row on every conflict and breaks FK references from
   // athletes/results already pointing at the old id.
-  async upsertTeams(teamsData: TeamData[]): Promise<Map<string, number>> {
+  //
+  // Rows are sorted by their conflict key so every concurrent meet locks
+  // existing rows in the same order, which avoids deadlocks between meets
+  // that share teams/athletes.
+  async upsertTeams(
+    teamsData: TeamData[],
+    manager: EntityManager = this.teamRepository.manager,
+  ): Promise<Map<string, number>> {
     const teamIdMap = new Map<string, number>();
     if (teamsData.length === 0) return teamIdMap;
 
     const uniqueTeams = Array.from(
       new Map(teamsData.map((team) => [team.sourceTffrsId, team])).values(),
-    );
+    ).sort((a, b) => compareKeys(a.sourceTffrsId, b.sourceTffrsId));
 
-    const result = await this.teamRepository
+    const result = await manager
+      .getRepository(Team)
       .createQueryBuilder()
       .insert()
       .values(uniqueTeams)
@@ -473,6 +500,7 @@ export class ScraperService {
   async upsertAthletes(
     athletesData: AthleteData[],
     teamIdMap: Map<string, number>,
+    manager: EntityManager = this.athleteRepository.manager,
   ): Promise<Map<string, number>> {
     const athleteIdMap = new Map<string, number>();
     if (athletesData.length === 0) return athleteIdMap;
@@ -491,11 +519,14 @@ export class ScraperService {
       new Map(
         validAthletes.map((athlete) => [athlete.sourceTffrsAthleteId, athlete]),
       ).values(),
+    ).sort((a, b) =>
+      compareKeys(a.sourceTffrsAthleteId, b.sourceTffrsAthleteId),
     );
 
     if (uniqueAthletes.length === 0) return athleteIdMap;
 
-    const result = await this.athleteRepository
+    const result = await manager
+      .getRepository(Athlete)
       .createQueryBuilder()
       .insert()
       .values(
@@ -524,7 +555,7 @@ export class ScraperService {
 
     const uniqueMeets = Array.from(
       new Map(meetsData.map((meet) => [meet.sourceTffrsMeetId, meet])).values(),
-    );
+    ).sort((a, b) => compareKeys(a.sourceTffrsMeetId, b.sourceTffrsMeetId));
 
     const result = await this.meetRepository
       .createQueryBuilder()
@@ -559,6 +590,7 @@ export class ScraperService {
     meet: Meet,
     teamIdMap: Map<string, number>,
     athleteIdMap: Map<string, number>,
+    manager: EntityManager = this.resultRepository.manager,
   ) {
     if (resultsData.length === 0) return;
 
@@ -578,11 +610,16 @@ export class ScraperService {
       new Map(
         validResults.map((r) => [`${r.sourceTffrsAthleteId}-${r.event}`, r]),
       ).values(),
+    ).sort(
+      (a, b) =>
+        compareKeys(a.sourceTffrsAthleteId, b.sourceTffrsAthleteId) ||
+        compareKeys(a.event, b.event),
     );
 
     if (uniqueResults.length === 0) return;
 
-    await this.resultRepository
+    await manager
+      .getRepository(Result)
       .createQueryBuilder()
       .insert()
       .values(
