@@ -1,7 +1,7 @@
 export function BackToSite() {
   return (
     <a
-      href="/"
+      href="https://anton-michna.com"
       className="sb-btn fixed top-4 left-4 z-50 px-4 py-2 text-sm"
     >
       <svg
