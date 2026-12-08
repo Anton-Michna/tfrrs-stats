@@ -141,6 +141,20 @@ export const Athlete: React.FC = () => {
           >
             Performance History
           </p>
+          <div className="mt-5">
+            <Link
+              to={`/headToHead?a=${athleteId}`}
+              state={
+                athleteId && athleteName
+                  ? { names: { [athleteId]: athleteName } }
+                  : undefined
+              }
+              className="sb-btn px-4 py-2 text-sm"
+              style={{ "--btn-accent": primaryColor } as CSSProperties}
+            >
+              Compare head to head
+            </Link>
+          </div>
         </header>
 
         {/* Loading State */}

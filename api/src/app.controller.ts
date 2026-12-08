@@ -221,6 +221,51 @@ export class AppController {
     }
   }
 
+  @Get('getHeadToHead')
+  async getHeadToHead(
+    @Query('athleteA') athleteA: string,
+    @Query('athleteB') athleteB: string,
+  ) {
+    const idA = Number(athleteA);
+    const idB = Number(athleteB);
+    if (
+      !Number.isInteger(idA) ||
+      !Number.isInteger(idB) ||
+      idA <= 0 ||
+      idB <= 0
+    ) {
+      return {
+        message:
+          'Invalid athleteA/athleteB parameters. Both must be positive numbers.',
+        success: false,
+      };
+    }
+    if (idA === idB) {
+      return {
+        message: 'Pick two different athletes.',
+        success: false,
+      };
+    }
+    try {
+      const data = await this.dataService.getHeadToHead(idA, idB);
+      if (!data) {
+        return { message: 'Athlete not found', success: false };
+      }
+      return {
+        message: 'Head to head retrieved successfully!',
+        success: true,
+        data,
+      };
+    } catch (error) {
+      console.error('Head to head error:', error);
+      return {
+        message: 'Failed to retrieve head to head',
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
   @Get('searchTeams')
   async searchTeams(@Query('query') query: string) {
     try {

@@ -40,6 +40,8 @@ function App() {
   const [earliestYear, setEarliestYear] = useState<string | null>(null);
   const [selectedTeam, setSelectedTeam] = useState<Team | undefined>(undefined);
   const [loadingExtras, setLoadingExtras] = useState(false);
+  const [h2hA, setH2hA] = useState<Athlete | undefined>(undefined);
+  const [h2hB, setH2hB] = useState<Athlete | undefined>(undefined);
 
   const fetchAthletes = useCallback(
     async (query: string): Promise<Athlete[]> => {
@@ -234,6 +236,61 @@ function App() {
                 ) : (
                   `View ${selectedTeam.name}'s Averages`
                 )}
+              </button>
+            )}
+          </Card>
+
+          {/* Head to Head Card */}
+          <Card
+            title="Step 4: Head to Head"
+            description="Pick two runners and see every race they've both run — who beat who, and the overall record."
+            accentColor="bg-gold"
+          >
+            <div className="flex flex-col gap-4 md:flex-row">
+              <div className="flex-1">
+                <SearchDropdown<Athlete>
+                  onSelect={setH2hA}
+                  fetchResults={fetchAthletes}
+                  renderItem={(athlete) => (
+                    <>
+                      {athlete.name} ({athlete.gender === "Men" ? "M" : "F"}) (
+                      {athlete.teamName})
+                    </>
+                  )}
+                  getItemKey={(athlete) => athlete.id}
+                  getDisplayValue={(athlete) => athlete.name}
+                  disabled={loading}
+                  placeholder="Runner 1..."
+                />
+              </div>
+              <div className="flex-1">
+                <SearchDropdown<Athlete>
+                  onSelect={setH2hB}
+                  fetchResults={fetchAthletes}
+                  renderItem={(athlete) => (
+                    <>
+                      {athlete.name} ({athlete.gender === "Men" ? "M" : "F"}) (
+                      {athlete.teamName})
+                    </>
+                  )}
+                  getItemKey={(athlete) => athlete.id}
+                  getDisplayValue={(athlete) => athlete.name}
+                  disabled={loading}
+                  placeholder="Runner 2..."
+                />
+              </div>
+            </div>
+            {h2hA && h2hB && (
+              <button
+                onClick={() =>
+                  navigate(`/headToHead?a=${h2hA.id}&b=${h2hB.id}`)
+                }
+                disabled={loading || h2hA.id === h2hB.id}
+                className="sb-btn sb-btn-primary mt-4 w-full sm:w-auto"
+              >
+                {h2hA.id === h2hB.id
+                  ? "Pick two different runners"
+                  : `${h2hA.name} vs ${h2hB.name}`}
               </button>
             )}
           </Card>

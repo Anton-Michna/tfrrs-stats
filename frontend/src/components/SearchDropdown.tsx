@@ -13,6 +13,8 @@ interface SearchDropdownProps<T> {
   minQueryLength?: number;
   debounceMs?: number;
   maxResults?: number;
+  /** Text to show in the input, e.g. the name of an already-selected item. */
+  initialValue?: string;
 }
 
 export function SearchDropdown<T>({
@@ -26,16 +28,31 @@ export function SearchDropdown<T>({
   label,
   minQueryLength = 2,
   debounceMs = 300,
+  initialValue = "",
 }: SearchDropdownProps<T>) {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialValue);
   const [searchResults, setSearchResults] = useState<T[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0, width: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  // Set when the query text was filled in by code (a selection or
+  // initialValue) rather than typed, so it doesn't reopen the dropdown.
+  const skipSearchRef = useRef(initialValue !== "");
 
   useEffect(() => {
+    if (initialValue) {
+      skipSearchRef.current = true;
+      setSearchQuery(initialValue);
+    }
+  }, [initialValue]);
+
+  useEffect(() => {
+    if (skipSearchRef.current) {
+      skipSearchRef.current = false;
+      return;
+    }
     if (searchQuery.length >= minQueryLength) {
       const timeoutId = setTimeout(async () => {
         setIsLoading(true);
@@ -90,6 +107,7 @@ export function SearchDropdown<T>({
   }, []);
 
   const handleItemSelect = (item: T) => {
+    skipSearchRef.current = true;
     setSearchQuery(getDisplayValue(item));
     setShowDropdown(false);
     onSelect(item);
