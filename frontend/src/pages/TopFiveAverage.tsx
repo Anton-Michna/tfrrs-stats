@@ -6,6 +6,7 @@ import * as api from "../services/api-endpoints";
 import { Card } from "../components/Card";
 import { Background } from "../components/Background";
 import { getContrastText } from "../utils/color";
+import { DataNoticeFooter } from "../components/DataNotice";
 
 function Spinner() {
   return (
@@ -371,6 +372,7 @@ export const XcTopAverage: React.FC = () => {
 
           {/* Footer */}
           <footer className="mt-16 text-center">
+            <DataNoticeFooter />
             <p className="font-mono text-sm text-ink/40">
               © 2026 Anton Michna. All rights reserved.
             </p>

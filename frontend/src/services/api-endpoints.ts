@@ -5,6 +5,7 @@ import type {
   GetAthleteResultsResponse,
   SearchAthletesResponse,
   Athlete,
+  GetHeadToHeadResponse,
 } from "../types/api-types";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
@@ -81,6 +82,21 @@ export async function getAthleteResults(
     `${API_BASE_URL}/api/getAthleteResults?${params.toString()}`,
   );
   return handleResponse<GetAthleteResultsResponse>(response);
+}
+
+// Head to Head between two athletes
+export async function getHeadToHead(
+  athleteA: number,
+  athleteB: number,
+): Promise<GetHeadToHeadResponse> {
+  const params = new URLSearchParams({
+    athleteA: String(athleteA),
+    athleteB: String(athleteB),
+  });
+  const response = await fetch(
+    `${API_BASE_URL}/api/getHeadToHead?${params.toString()}`,
+  );
+  return handleResponse<GetHeadToHeadResponse>(response);
 }
 
 // Get Earliest Meet
