@@ -12,6 +12,7 @@ import { Card } from "../components/Card";
 import { Background } from "../components/Background";
 import { SearchDropdown } from "../components/SearchDropdown";
 import { getContrastText } from "../utils/color";
+import { DataNoticeFooter } from "../components/DataNotice";
 
 const DEFAULT_COLOR_A = "#22d3ee";
 const DEFAULT_COLOR_B = "#f5b731";
@@ -268,11 +269,32 @@ export const HeadToHead: React.FC = () => {
   const idA = parseId(searchParams.get("a"));
   const idB = parseId(searchParams.get("b"));
 
-  const [data, setData] = useState<HeadToHeadResult | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [eventFilter, setEventFilter] = useState<string>("all");
-  const [looks, setLooks] = useState<Record<number, TeamLook>>({});
+  // Which pair is being compared; the fetched response and the distance
+  // filter are both tied to it, so changing runners resets them.
+  const pairKey = idA && idB ? `${idA}-${idB}` : null;
+  const [response, setResponse] = useState<{
+    key: string;
+    data: HeadToHeadResult | null;
+    message: string;
+  } | null>(null);
+  const [filter, setFilter] = useState<{ key: string | null; event: string }>({
+    key: null,
+    event: "all",
+  });
+  const eventFilter = filter.key === pairKey ? filter.event : "all";
+  const setEventFilter = (event: string) => setFilter({ key: pairKey, event });
+
+  const samePerson = idA !== null && idA === idB;
+  const current = response && response.key === pairKey ? response : null;
+  const loading = pairKey !== null && !samePerson && current === null;
+  const data = current?.data ?? null;
+  const message = samePerson
+    ? "Pick two different athletes."
+    : (current?.message ?? "");
+  // Team logos and colors keyed by team id. These came from TFRRS via
+  // api.getTeamExtras, which can't be called under its current terms of
+  // service, so this stays empty and the default colors are used.
+  const [looks] = useState<Record<number, TeamLook>>({});
   // Names picked in the search boxes, so they show before the comparison loads.
   const location = useLocation();
   const [pickedNames, setPickedNames] = useState<Record<number, string>>(
@@ -302,69 +324,32 @@ export const HeadToHead: React.FC = () => {
   };
 
   useEffect(() => {
-    setEventFilter("all");
-    if (!idA || !idB) {
-      setData(null);
-      setMessage("");
-      return;
-    }
-    if (idA === idB) {
-      setData(null);
-      setMessage("Pick two different athletes.");
-      return;
-    }
-
+    if (!idA || !idB || idA === idB) return;
+    const key = `${idA}-${idB}`;
     let cancelled = false;
-    setLoading(true);
-    setMessage("");
     api
       .getHeadToHead(idA, idB)
       .then((res) => {
         if (cancelled) return;
-        if (res.success && res.data) {
-          setData(res.data);
-        } else {
-          setData(null);
-          setMessage(res.message || "Failed to load head to head");
-        }
+        setResponse(
+          res.success && res.data
+            ? { key, data: res.data, message: "" }
+            : {
+                key,
+                data: null,
+                message: res.message || "Failed to load head to head",
+              },
+        );
       })
       .catch((error) => {
         if (cancelled) return;
         console.error("Head to head error:", error);
-        setData(null);
-        setMessage("API not reachable");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        setResponse({ key, data: null, message: "API not reachable" });
       });
     return () => {
       cancelled = true;
     };
   }, [idA, idB]);
-
-  // Team logos and colors for both sides.
-  useEffect(() => {
-    if (!data) return;
-    const teamIds = [data.athleteA.teamId, data.athleteB.teamId].filter(
-      (id): id is number => id !== null && !(id in looks),
-    );
-    new Set(teamIds).forEach((teamId) => {
-      api
-        .getTeamExtras(teamId)
-        .then((res) => {
-          setLooks((prev) => ({
-            ...prev,
-            [teamId]: {
-              logoUrl: res.data?.logoUrl ?? null,
-              color: res.data?.primaryColor ?? null,
-              secondary: res.data?.secondaryColor ?? null,
-            },
-          }));
-        })
-        .catch((error) => console.error("Team extras error:", error));
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
 
   const lookA =
     data?.athleteA.teamId != null ? looks[data.athleteA.teamId] : undefined;
@@ -610,6 +595,7 @@ export const HeadToHead: React.FC = () => {
         </div>
 
         <footer className="mt-16 text-center">
+          <DataNoticeFooter />
           <p className="font-mono text-sm text-ink/40">
             © 2026 Anton Michna. All rights reserved.
           </p>

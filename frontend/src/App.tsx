@@ -6,6 +6,7 @@ import { Card } from "./components/Card";
 import { BackToSite } from "./components/BackToSite";
 import { Background } from "./components/Background";
 import type { Athlete, Team } from "./types/api-types";
+import { DataNoticeBanner, DataNoticeFooter } from "./components/DataNotice";
 
 function Spinner() {
   return (
@@ -39,7 +40,6 @@ function App() {
   const [earliestMonth, setEarliestMonth] = useState<string | null>(null);
   const [earliestYear, setEarliestYear] = useState<string | null>(null);
   const [selectedTeam, setSelectedTeam] = useState<Team | undefined>(undefined);
-  const [loadingExtras, setLoadingExtras] = useState(false);
   const [h2hA, setH2hA] = useState<Athlete | undefined>(undefined);
   const [h2hB, setH2hB] = useState<Athlete | undefined>(undefined);
 
@@ -62,51 +62,18 @@ function App() {
     setSelectedTeam(team);
   };
 
-  const handleGoToFastestAvg = async () => {
+  // Team logos and colors come from TFRRS (api.getTeamExtras), which can't be
+  // called under its current terms of service, so use the default colors.
+  const handleGoToFastestAvg = () => {
     if (!selectedTeam) return;
-
-    setLoadingExtras(true);
-    setMessage("Loading team information...");
-
-    try {
-      const extrasData = await api.getTeamExtras(selectedTeam.id);
-
-      if (extrasData.success && extrasData.data) {
-        navigate("/fastestAvg", {
-          state: {
-            team: selectedTeam,
-            logoUrl: extrasData.data.logoUrl || "",
-            primaryColor: extrasData.data.primaryColor || "#3b82f6",
-            secondaryColor: extrasData.data.secondaryColor || "#8b5cf6",
-          },
-        });
-      } else {
-        // Navigate with defaults if extras fetch fails
-        navigate("/fastestAvg", {
-          state: {
-            team: selectedTeam,
-            logoUrl: "",
-            primaryColor: "#3b82f6",
-            secondaryColor: "#8b5cf6",
-          },
-        });
-      }
-    } catch (error) {
-      console.error("Error fetching team extras:", error);
-      setMessage("Failed to load team information");
-      // Navigate with defaults if error occurs
-      navigate("/fastestAvg", {
-        state: {
-          team: selectedTeam,
-          logoUrl: "",
-          primaryColor: "#3b82f6",
-          secondaryColor: "#8b5cf6",
-        },
-      });
-    } finally {
-      setLoadingExtras(false);
-      setMessage("");
-    }
+    navigate("/fastestAvg", {
+      state: {
+        team: selectedTeam,
+        logoUrl: "",
+        primaryColor: "#3b82f6",
+        secondaryColor: "#8b5cf6",
+      },
+    });
   };
 
   const handleGetEarliestData = () => {
@@ -149,6 +116,8 @@ function App() {
             Look up any athlete or team and dig into the results.
           </p>
         </header>
+
+        <DataNoticeBanner />
 
         {/* Main Content */}
         <div className="w-full space-y-8">
@@ -225,17 +194,10 @@ function App() {
             {selectedTeam && (
               <button
                 onClick={handleGoToFastestAvg}
-                disabled={loading || loadingExtras}
+                disabled={loading}
                 className="sb-btn sb-btn-primary mt-4 w-full sm:w-auto"
               >
-                {loadingExtras ? (
-                  <>
-                    <Spinner />
-                    Loading...
-                  </>
-                ) : (
-                  `View ${selectedTeam.name}'s Averages`
-                )}
+                {`View ${selectedTeam.name}'s Averages`}
               </button>
             )}
           </Card>
@@ -308,6 +270,7 @@ function App() {
 
         {/* Footer */}
         <footer className="mt-16 text-center">
+          <DataNoticeFooter />
           <p className="font-mono text-sm text-ink/40">
             © 2026 Anton Michna. All rights reserved.
           </p>

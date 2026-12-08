@@ -6,6 +6,7 @@ import * as api from "../services/api-endpoints";
 import { Card } from "../components/Card";
 import { Background } from "../components/Background";
 import { getContrastText } from "../utils/color";
+import { DataNoticeFooter } from "../components/DataNotice";
 
 type SortBy = "date" | "time";
 
@@ -19,9 +20,9 @@ export const Athlete: React.FC = () => {
   const [message, setMessage] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("time");
   const [athleteName, setAthleteName] = useState<string | null>(null);
-  const [teamLogo, setTeamLogo] = useState<string | null>(null);
-  const [primaryColor, setPrimaryColor] = useState<string>("#22d3ee");
-  const [secondaryColor, setSecondaryColor] = useState<string>("#8b7cf6");
+  const [teamLogo] = useState<string | null>(null);
+  const [primaryColor] = useState<string>("#22d3ee");
+  const [secondaryColor] = useState<string>("#8b7cf6");
 
   const fetchAthleteResults = useCallback((id: string, sort: SortBy) => {
     setLoading(true);
@@ -54,33 +55,15 @@ export const Athlete: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [athleteId, sortBy]);
 
-  // Extract athlete name and fetch team logo from first result
+  // Extract athlete name from first result. Team logo and colors used to be
+  // fetched here with api.getTeamExtras, but that data comes from TFRRS, which
+  // can't be called under its current terms of service; defaults are used.
   useEffect(() => {
     if (results) {
       const firstEvent = Object.keys(results)[0];
       if (firstEvent && results[firstEvent].length > 0) {
         const firstResult = results[firstEvent][0];
         setAthleteName(firstResult.athleteName);
-
-        // Fetch team extras for logo and colors
-        api
-          .getTeamExtras(firstResult.teamId)
-          .then((data) => {
-            if (data.success && data.data) {
-              if (data.data.logoUrl) {
-                setTeamLogo(data.data.logoUrl);
-              }
-              if (data.data.primaryColor) {
-                setPrimaryColor(data.data.primaryColor);
-              }
-              if (data.data.secondaryColor) {
-                setSecondaryColor(data.data.secondaryColor);
-              }
-            }
-          })
-          .catch((error) => {
-            console.error("Failed to fetch team extras:", error);
-          });
       }
     }
   }, [results]);
@@ -317,6 +300,7 @@ export const Athlete: React.FC = () => {
 
         {/* Footer */}
         <footer className="mt-16 text-center">
+          <DataNoticeFooter />
           <p className="font-mono text-sm text-ink/40">
             © 2026 Anton Michna. All rights reserved.
           </p>
